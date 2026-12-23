@@ -33,8 +33,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
  * пользователя: точное `password` их не ловит, и `users_get*` отдавал их открытым текстом (25.09.2026).
  * С 3.4 совпадение по ОКОНЧАНИЮ имени, а не по имени целиком: в конфигах интеграций нод и в
  * настройках OAuth2 ключи называются как угодно (`clientSecret`, `botToken`, `cloudApiKey`).
+ * `pass` — только целиком: так Xray называет пароль исходящих `http` и `socks`, а он лежит в сниппетах
+ * и в собранном конфиге. По окончанию оно задело бы `bypass`.
  */
-const SECRET_KEYS = /(privateKey|private_key|password|secret|secretKey|apiKey|api_key|token|accessToken|refreshToken|vlessUuid|trojanPassword|ssPassword)$/i;
+const SECRET_KEYS = /(privateKey|private_key|password|secret|secretKey|apiKey|api_key|token|accessToken|refreshToken|vlessUuid|trojanPassword|ssPassword)$|^pass$/i;
 
 /**
  * Инструменты, чей СМЫСЛ — выдать секрет. Для них вычистка отключена: иначе генератор ключей

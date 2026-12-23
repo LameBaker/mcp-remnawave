@@ -462,6 +462,12 @@ const creds = JSON.stringify(await annHandlers.get('nodes_list')!({}));
 check('учётные данные подключения пользователя вычищены',
     !/VLESS-ЧЕЛОВЕКА|TROJAN-ЧЕЛОВЕКА|SS-ЧЕЛОВЕКА/.test(creds), creds.slice(0, 120));
 
+nextResponse = { response: { snippets: [{ name: 'resi', snippet: [{ tag: 'resi',
+    settings: { user: 'u', pass: 'ПАРОЛЬ-ПРОКСИ', bypass: 'не-секрет' } }] }] } };
+const proxyOut = JSON.stringify(await annHandlers.get('nodes_list')!({}));
+check('пароль исходящего прокси Xray (`pass`) вычищен, `bypass` — нет',
+    !proxyOut.includes('ПАРОЛЬ-ПРОКСИ') && proxyOut.includes('не-секрет'), proxyOut.slice(0, 200));
+
 nextResponse = { response: { privateKey: 'ЭТОТ-КЛЮЧ-НУЖЕН', publicKey: 'pub' } };
 const gen = await annHandlers.get('system_generate_x25519')!({});
 check('генератор ключей НЕ вычищается — иначе он бесполезен',

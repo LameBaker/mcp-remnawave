@@ -11,12 +11,14 @@ description: "mcp-remnawave: проверить правку форка — ти
 2. Семь независимых проверок, параллельно:
 
 ```bash
-d=$(mktemp -d)
+bash <<'EOF'
+d=$(mktemp -d "${TMPDIR:-/tmp}/verify.XXXXXX") || exit 1   # голый mktemp -d в песочнице macOS падает
 for c in typecheck test check:protocol check:contract check:requests docs:tools build; do
   a=; [ $c = docs:tools ] && a="-- --check"
   (npm run $c $a >"$d/$c" 2>&1; echo "код $?" >>"$d/$c") &
 done; wait
 tail -n 4 "$d"/*; rm -rf "$d"
+EOF
 ```
 
 Ждём `код 0` у всех семи. Первые шесть — то же, что `npm run check`.

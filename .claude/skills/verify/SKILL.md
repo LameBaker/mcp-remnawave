@@ -17,7 +17,7 @@ for c in typecheck test check:protocol check:contract check:requests docs:tools 
   a=; [ $c = docs:tools ] && a="-- --check"
   (npm run $c $a >"$d/$c" 2>&1; echo "код $?" >>"$d/$c") &
 done; wait
-tail -n 4 "$d"/*; rm -rf "$d"
+tail -n 4 "$d"/*; echo "логи целиком: $d"
 EOF
 ```
 

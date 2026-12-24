@@ -12,12 +12,13 @@
     "dev": "tsup --watch",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild tests/regression.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/regression.mjs --external:@modelcontextprotocol/sdk --log-level=error && node node_modules/.cache/regression.mjs",
+    "test": "esbuild tests/regression.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/regression.mjs --external:@modelcontextprotocol/server --log-level=error && node node_modules/.cache/regression.mjs",
     "check:bodies": "npm run check:contract",
     "check:contract": "esbuild tests/contract-coverage.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/contract-coverage.mjs --log-level=error && node node_modules/.cache/contract-coverage.mjs",
     "check:requests": "esbuild tests/request-validation.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/request-validation.mjs --log-level=error && node node_modules/.cache/request-validation.mjs",
-    "check": "npm run typecheck && npm test && npm run check:contract && npm run check:requests && npm run docs:tools -- --check",
-    "docs:tools": "esbuild tests/readme-tools.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/readme-tools.mjs --external:@modelcontextprotocol/sdk --log-level=error && node node_modules/.cache/readme-tools.mjs"
+    "check:protocol": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/server.mjs --log-level=error && esbuild tests/protocol.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/protocol.mjs --log-level=error && node node_modules/.cache/protocol.mjs",
+    "check": "npm run typecheck && npm test && npm run check:protocol && npm run check:contract && npm run check:requests && npm run docs:tools -- --check",
+    "docs:tools": "esbuild tests/readme-tools.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/readme-tools.mjs --external:@modelcontextprotocol/server --log-level=error && node node_modules/.cache/readme-tools.mjs"
   },
   "keywords": [
     "mcp",
@@ -28,11 +29,12 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@remnawave/backend-contract": "^3.4.15",
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.5",
     "esbuild": "^0.28.2",
     "tsup": "^8.5.1",

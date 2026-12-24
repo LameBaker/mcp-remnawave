@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RemnawaveClient } from '../client/index.js';
 import { toolResult, toolError, tagList } from './helpers.js';
@@ -95,183 +95,148 @@ export function registerSubscriptionTemplateTools(
     client: RemnawaveClient,
     readonly: boolean,
 ) {
-    server.tool(
-        'subscription_templates_list',
-        'List subscription templates (mihomo, xray-json, ...) with body sizes instead of bodies',
-        {
-            withSizes: z
-                .boolean()
-                .optional()
-                .describe('Resolve body sizes (default true). The list endpoint omits bodies, so each template is fetched once to report its real size'),
-        },
-        async ({ withSizes }) => {
-            try {
-                const templates = unwrap(await client.getSubscriptionTemplates());
-                if (withSizes === false) return toolResult(templates.map(summarize));
+    server.registerTool('subscription_templates_list', { description: 'List subscription templates (mihomo, xray-json, ...) with body sizes instead of bodies', inputSchema: z.object({
+        withSizes: z
+            .boolean()
+            .optional()
+            .describe('Resolve body sizes (default true). The list endpoint omits bodies, so each template is fetched once to report its real size'),
+    }) }, async ({ withSizes }) => {
+        try {
+            const templates = unwrap(await client.getSubscriptionTemplates());
+            if (withSizes === false) return toolResult(templates.map(summarize));
 
-                // The list endpoint returns metadata only — without this pass every
-                // template would report an empty body, which reads as "template is
-                // blank" and invites deploying over the wrong one.
-                const resolved = await Promise.all(
-                    templates.map(async (t) => {
-                        if (hasBody(t)) return summarize(t);
-                        try {
-                            return summarize(unwrapOne(await client.getSubscriptionTemplate(t.uuid)));
-                        } catch {
-                            return { ...summarize(t), body: { kind: 'unknown' as const } };
-                        }
-                    }),
-                );
-                return toolResult(resolved);
-            } catch (e) {
-                return toolError(e);
+            // The list endpoint returns metadata only — without this pass every
+            // template would report an empty body, which reads as "template is
+            // blank" and invites deploying over the wrong one.
+            const resolved = await Promise.all(
+                templates.map(async (t) => {
+                    if (hasBody(t)) return summarize(t);
+                    try {
+                        return summarize(unwrapOne(await client.getSubscriptionTemplate(t.uuid)));
+                    } catch {
+                        return { ...summarize(t), body: { kind: 'unknown' as const } };
+                    }
+                }),
+            );
+            return toolResult(resolved);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
+
+    server.registerTool('subscription_templates_get', { description: 'Get one subscription template. By default returns metadata and size only; pass saveToPath to write the body to a file, or includeContent to inline it', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Template UUID'),
+        saveToPath: z
+            .string()
+            .optional()
+            .describe('Absolute path to write the template body to (preferred over includeContent)'),
+        includeContent: z
+            .boolean()
+            .optional()
+            .describe('Inline the body in the response — large, use only for small templates'),
+    }) }, async ({ uuid, saveToPath, includeContent }) => {
+        try {
+            const tpl = unwrapOne(await client.getSubscriptionTemplate(uuid));
+            const body = tpl.encodedTemplateYaml
+                ? Buffer.from(tpl.encodedTemplateYaml, 'base64').toString('utf8')
+                : tpl.templateJson
+                  ? JSON.stringify(tpl.templateJson, null, 2)
+                  : '';
+
+            if (saveToPath) {
+                await writeFile(saveToPath, body, 'utf8');
+                return toolResult({ ...summarize(tpl), savedTo: saveToPath });
             }
-        },
-    );
+            return toolResult(
+                includeContent ? { ...summarize(tpl), content: body } : summarize(tpl),
+            );
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'subscription_templates_get',
-        'Get one subscription template. By default returns metadata and size only; pass saveToPath to write the body to a file, or includeContent to inline it',
-        {
-            uuid: z.string().uuid().describe('Template UUID'),
-            saveToPath: z
-                .string()
-                .optional()
-                .describe('Absolute path to write the template body to (preferred over includeContent)'),
-            includeContent: z
-                .boolean()
-                .optional()
-                .describe('Inline the body in the response — large, use only for small templates'),
-        },
-        async ({ uuid, saveToPath, includeContent }) => {
-            try {
-                const tpl = unwrapOne(await client.getSubscriptionTemplate(uuid));
-                const body = tpl.encodedTemplateYaml
-                    ? Buffer.from(tpl.encodedTemplateYaml, 'base64').toString('utf8')
-                    : tpl.templateJson
-                      ? JSON.stringify(tpl.templateJson, null, 2)
-                      : '';
-
-                if (saveToPath) {
-                    await writeFile(saveToPath, body, 'utf8');
-                    return toolResult({ ...summarize(tpl), savedTo: saveToPath });
-                }
-                return toolResult(
-                    includeContent ? { ...summarize(tpl), content: body } : summarize(tpl),
-                );
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
-
-    server.tool('subscription_templates_tags_list', 'List all tags used by subscription templates', {}, async () => {
+    server.registerTool('subscription_templates_tags_list', { description: 'List all tags used by subscription templates', inputSchema: z.object({}) }, async () => {
         try { return toolResult(await client.getSubscriptionTemplateTags()); } catch (e) { return toolError(e); }
     });
 
     if (readonly) return;
 
-    server.tool(
-        'subscription_templates_update_from_file',
-        'Deploy a subscription template to the panel from a local file. Reads the file, picks the right field for the template type (base64 YAML or JSON) and PATCHes it — the body never passes through the model context',
-        {
-            uuid: z.string().uuid().describe('Template UUID (see subscription_templates_list)'),
-            filePath: z.string().describe('Absolute path to the template file'),
-            name: z.string().optional().describe('New template name'),
-        },
-        async ({ uuid, filePath, name }) => {
-            try {
-                const current = unwrapOne(await client.getSubscriptionTemplate(uuid));
-                const content = await readFile(filePath, 'utf8');
-                const bytes = Buffer.byteLength(content, 'utf8');
-                if (bytes > MAX_TEMPLATE_BYTES) {
-                    throw new Error(`File is ${bytes} bytes, over the ${MAX_TEMPLATE_BYTES} limit`);
-                }
-                assertPlausible(current.templateType, content);
-
-                const params: Record<string, unknown> = { uuid };
-                if (name) params.name = name;
-                if (YAML_TEMPLATE_TYPES.has(current.templateType)) {
-                    params.encodedTemplateYaml = Buffer.from(content, 'utf8').toString('base64');
-                } else {
-                    params.templateJson = JSON.parse(content);
-                }
-
-                const updated = unwrapOne(await client.updateSubscriptionTemplate(params));
-                return toolResult({
-                    deployed: { ...summarize(updated), templateType: current.templateType },
-                    from: { filePath, bytes, lines: content.split('\n').length },
-                    reminder:
-                        'Verify against the live subscription — clients pick the new template up on their next refresh',
-                });
-            } catch (e) {
-                return toolError(e);
+    server.registerTool('subscription_templates_update_from_file', { description: 'Deploy a subscription template to the panel from a local file. Reads the file, picks the right field for the template type (base64 YAML or JSON) and PATCHes it — the body never passes through the model context', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Template UUID (see subscription_templates_list)'),
+        filePath: z.string().describe('Absolute path to the template file'),
+        name: z.string().optional().describe('New template name'),
+    }) }, async ({ uuid, filePath, name }) => {
+        try {
+            const current = unwrapOne(await client.getSubscriptionTemplate(uuid));
+            const content = await readFile(filePath, 'utf8');
+            const bytes = Buffer.byteLength(content, 'utf8');
+            if (bytes > MAX_TEMPLATE_BYTES) {
+                throw new Error(`File is ${bytes} bytes, over the ${MAX_TEMPLATE_BYTES} limit`);
             }
-        },
-    );
+            assertPlausible(current.templateType, content);
 
-    server.tool(
-        'subscription_templates_create',
-        'Create an empty subscription template of a given type; fill it with subscription_templates_update_from_file',
-        {
-            name: z.string().min(2).max(255).describe('Template name'),
-            templateType: z.enum(['XRAY_JSON', 'XRAY_BASE64', 'MIHOMO', 'STASH', 'CLASH', 'SINGBOX']).describe('Template type'),
-        },
-        async (params) => {
-            try {
-                return toolResult(summarize(unwrapOne(await client.createSubscriptionTemplate(params))));
-            } catch (e) {
-                return toolError(e);
+            const params: Record<string, unknown> = { uuid };
+            if (name) params.name = name;
+            if (YAML_TEMPLATE_TYPES.has(current.templateType)) {
+                params.encodedTemplateYaml = Buffer.from(content, 'utf8').toString('base64');
+            } else {
+                params.templateJson = JSON.parse(content);
             }
-        },
-    );
 
-    server.tool(
-        'subscription_templates_delete',
-        'Delete a subscription template. Squads and hosts that reference it fall back to the default',
-        {
-            uuid: z.string().uuid().describe('Template UUID'),
-        },
-        async ({ uuid }) => {
-            try {
-                await client.deleteSubscriptionTemplate(uuid);
-                return toolResult({ success: true, message: `Template ${uuid} deleted` });
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+            const updated = unwrapOne(await client.updateSubscriptionTemplate(params));
+            return toolResult({
+                deployed: { ...summarize(updated), templateType: current.templateType },
+                from: { filePath, bytes, lines: content.split('\n').length },
+                reminder:
+                    'Verify against the live subscription — clients pick the new template up on their next refresh',
+            });
+        } catch (e) {
+            return toolError(e);
+        }
+    });
+
+    server.registerTool('subscription_templates_create', { description: 'Create an empty subscription template of a given type; fill it with subscription_templates_update_from_file', inputSchema: z.object({
+        name: z.string().min(2).max(255).describe('Template name'),
+        templateType: z.enum(['XRAY_JSON', 'XRAY_BASE64', 'MIHOMO', 'STASH', 'CLASH', 'SINGBOX']).describe('Template type'),
+    }) }, async (params) => {
+        try {
+            return toolResult(summarize(unwrapOne(await client.createSubscriptionTemplate(params))));
+        } catch (e) {
+            return toolError(e);
+        }
+    });
+
+    server.registerTool('subscription_templates_delete', { description: 'Delete a subscription template. Squads and hosts that reference it fall back to the default', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Template UUID'),
+    }) }, async ({ uuid }) => {
+        try {
+            await client.deleteSubscriptionTemplate(uuid);
+            return toolResult({ success: true, message: `Template ${uuid} deleted` });
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
     // Ответ на reorder — все шаблоны с телами; отдаём сводку, как и list.
-    server.tool(
-        'subscription_templates_reorder',
-        'Reorder subscription templates',
-        {
-            items: z
-                .array(z.object({
-                    viewPosition: z.number().int().describe('Sort position (0-based)'),
-                    uuid: z.string().uuid().describe('Template UUID'),
-                }))
-                .describe('Ordered array of { viewPosition, uuid } objects'),
-        },
-        async (params) => {
-            try {
-                return toolResult(unwrap(await client.reorderSubscriptionTemplates(params)).map(summarize));
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('subscription_templates_reorder', { description: 'Reorder subscription templates', inputSchema: z.object({
+        items: z
+            .array(z.object({
+                viewPosition: z.number().int().describe('Sort position (0-based)'),
+                uuid: z.string().uuid().describe('Template UUID'),
+            }))
+            .describe('Ordered array of { viewPosition, uuid } objects'),
+    }) }, async (params) => {
+        try {
+            return toolResult(unwrap(await client.reorderSubscriptionTemplates(params)).map(summarize));
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'subscription_templates_set_tags',
-        'Set tags of one subscription template — REPLACES its whole tag set',
-        {
-            uuid: z.string().uuid().describe('Template UUID'),
-            tags: tagList.describe('Tags, up to 10: A-Z, 0-9, _ and : only, each up to 36 chars; [] clears'),
-        },
-        async (params) => {
-            try { return toolResult(await client.setSubscriptionTemplateTags(params)); } catch (e) { return toolError(e); }
-        },
-    );
+    server.registerTool('subscription_templates_set_tags', { description: 'Set tags of one subscription template — REPLACES its whole tag set', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Template UUID'),
+        tags: tagList.describe('Tags, up to 10: A-Z, 0-9, _ and : only, each up to 36 chars; [] clears'),
+    }) }, async (params) => {
+        try { return toolResult(await client.setSubscriptionTemplateTags(params)); } catch (e) { return toolError(e); }
+    });
 }

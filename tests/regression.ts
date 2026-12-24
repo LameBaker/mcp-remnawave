@@ -30,7 +30,7 @@ import { registerNodeIntegrationTools } from '../src/tools/node-integrations.js'
 type Handler = (args: any) => Promise<any>;
 const handlers = new Map<string, Handler>();
 const fakeServer: any = {
-    tool: (name: string, _d: unknown, _s: unknown, handler: Handler) => handlers.set(name, handler),
+    registerTool: (name: string, _config: unknown, handler: Handler) => handlers.set(name, handler),
 };
 
 const requests: { method: string; url: string; body: any }[] = [];
@@ -323,7 +323,7 @@ await new Promise<void>((resolve) => panel.listen(0, '127.0.0.1', resolve));
 const { port } = panel.address() as AddressInfo;
 const realTransportTools = new Map<string, Handler>();
 registerSubscriptionTools({
-    tool: (name: string, _d: unknown, _s: unknown, handler: Handler) => realTransportTools.set(name, handler),
+    registerTool: (name: string, _config: unknown, handler: Handler) => realTransportTools.set(name, handler),
 } as any, new RemnawaveClient({ baseUrl: `http://127.0.0.1:${port}`, apiToken: 'test-token' } as any));
 
 const noHeaders = await realTransportTools.get('subscriptions_get_subpage_config')!({ shortUuid: 'short-1' });
@@ -434,10 +434,8 @@ check('users_list шлёт фильтры и режим сопоставлени
 const annHandlers = new Map<string, Handler>();
 const annMeta = new Map<string, any>();
 const annServer: any = {
-    tool: (name: string, ...rest: any[]) => {
-        const handler = rest.pop();
-        const maybeAnn = rest[rest.length - 1];
-        annMeta.set(name, maybeAnn && typeof maybeAnn === 'object' && 'readOnlyHint' in maybeAnn ? maybeAnn : undefined);
+    registerTool: (name: string, config: any, handler: Handler) => {
+        annMeta.set(name, config.annotations);
         annHandlers.set(name, handler);
     },
 };
@@ -474,14 +472,12 @@ check('генератор ключей НЕ вычищается — иначе 
     JSON.stringify(gen).includes('ЭТОТ-КЛЮЧ-НУЖЕН'));
 
 // --- Вычистка за пределами `content[].text` (разбор Codex 13.09.2026) -------
-// Прежняя обёртка знала ровно один способ регистрации (`tool`) и ровно одно место в ответе
+// Прежняя обёртка знала ровно один способ регистрации инструмента и ровно одно место в ответе
 // (`content[].text`). Мимо шли РЕСУРСЫ: `remnawave://nodes` отдавал приватные ключи Reality
 // целиком. Ниже — по одной проверке на каждую дыру, которую это открывало.
 const resHandlers = new Map<string, Handler>();
 const resServer: any = {
-    tool: () => {},
-    resource: (name: string, ...rest: any[]) => resHandlers.set(name, rest.pop()),
-    prompt: () => {},
+    registerResource: (name: string, ...rest: any[]) => resHandlers.set(name, rest.pop()),
 };
 registerAllResources(withAnnotations(resServer), client);
 
@@ -504,10 +500,10 @@ check('ресурс user-details берёт userId из шаблона',
 // structuredContent — отдельная ветка ответа, JSON.stringify кладёт её в расшифровку так же.
 const structHandlers = new Map<string, Handler>();
 const structServer: any = {
-    tool: (name: string, ...rest: any[]) => structHandlers.set(name, rest.pop()),
+    registerTool: (name: string, _config: unknown, handler: Handler) => structHandlers.set(name, handler),
 };
 const wrapped = withAnnotations(structServer);
-(wrapped as any).tool('probe_get', 'проба', {}, async () => ({
+(wrapped as any).registerTool('probe_get', { description: 'проба' }, async () => ({
     content: [{ type: 'text', text: 'не JSON, трогать нечего' }],
     structuredContent: { privateKey: 'КЛЮЧ-В-STRUCTURED', name: 'ru1' },
 }));
@@ -517,17 +513,13 @@ check('structuredContent вычищается наравне с content',
 check('не-JSON текст обёртка не ломает',
     String(structured?.content?.[0]?.text) === 'не JSON, трогать нечего');
 
-// Аннотации вызывающего обёртка ДОПОЛНЯЕТ. Добавь она второй объект — SDK разобрал бы его
-// как аннотации, а прежние аннотации как схему параметров.
+// Аннотации вызывающего обёртка ДОПОЛНЯЕТ, а не затирает.
 const mergeMeta = new Map<string, any>();
 const mergeServer: any = {
-    tool: (name: string, ...rest: any[]) => {
-        rest.pop();
-        mergeMeta.set(name, rest[rest.length - 1]);
-    },
+    registerTool: (name: string, config: any) => mergeMeta.set(name, config.annotations),
 };
-(withAnnotations(mergeServer) as any).tool('probe_get', 'проба', {}, { title: 'Проба' }, async () => ({}));
-check('свои аннотации вызывающего не затираются и не удваиваются',
+(withAnnotations(mergeServer) as any).registerTool('probe_get', { annotations: { title: 'Проба' } }, async () => ({}));
+check('свои аннотации вызывающего не затираются',
     mergeMeta.get('probe_get')?.title === 'Проба' && mergeMeta.get('probe_get')?.readOnlyHint === true,
     JSON.stringify(mergeMeta.get('probe_get')));
 

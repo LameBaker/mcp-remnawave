@@ -1,35 +1,35 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RemnawaveClient } from '../client/index.js';
 import { toolResult, toolError, tagList } from './helpers.js';
 
 export function registerExternalSquadTools(server: McpServer, client: RemnawaveClient, readonly: boolean) {
-    server.tool('external_squads_list', 'List all external squads', {}, async () => {
+    server.registerTool('external_squads_list', { description: 'List all external squads', inputSchema: z.object({}) }, async () => {
         try { return toolResult(await client.getExternalSquads()); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_get', 'Get an external squad by UUID', {
+    server.registerTool('external_squads_get', { description: 'Get an external squad by UUID', inputSchema: z.object({
         uuid: z.string().uuid().describe('Squad UUID'),
-    }, async ({ uuid }) => {
+    }) }, async ({ uuid }) => {
         try { return toolResult(await client.getExternalSquadByUuid(uuid)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_tags_list', 'List all tags used by external squads', {}, async () => {
+    server.registerTool('external_squads_tags_list', { description: 'List all tags used by external squads', inputSchema: z.object({}) }, async () => {
         try { return toolResult(await client.getExternalSquadTags()); } catch (e) { return toolError(e); }
     });
 
     if (readonly) return;
 
-    server.tool('external_squads_create', 'Create a new external squad', {
+    server.registerTool('external_squads_create', { description: 'Create a new external squad', inputSchema: z.object({
         name: z.string().describe('Squad name'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.createExternalSquad(params)); } catch (e) { return toolError(e); }
     });
 
     const remarkList = z.array(z.string()).min(1);
     // Внешний сквад переопределяет для своих людей настройки подписки: шаблоны, заголовки,
     // HWID, подписи-заглушки, страницу подписки. Непереданное поле панель не трогает.
-    server.tool('external_squads_update', 'Update an external squad: name, per-squad templates, subscription settings, host overrides, response headers, HWID policy, custom remarks, subscription page config. Unpassed fields stay as they are', {
+    server.registerTool('external_squads_update', { description: 'Update an external squad: name, per-squad templates, subscription settings, host overrides, response headers, HWID policy, custom remarks, subscription page config. Unpassed fields stay as they are', inputSchema: z.object({
         uuid: z.string().uuid().describe('Squad UUID'),
         name: z.string().min(2).max(30).optional().describe('New squad name, 2-30 chars'),
         templates: z
@@ -76,42 +76,42 @@ export function registerExternalSquadTools(server: McpServer, client: RemnawaveC
             .nullish()
             .describe('Custom remarks for this squad (all six lists), null to use the global ones'),
         subpageConfigUuid: z.string().uuid().nullish().describe('Subscription page config UUID, null for the default'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.updateExternalSquad(params)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_delete', 'Delete an external squad', {
+    server.registerTool('external_squads_delete', { description: 'Delete an external squad', inputSchema: z.object({
         uuid: z.string().uuid().describe('Squad UUID'),
-    }, async ({ uuid }) => {
+    }) }, async ({ uuid }) => {
         try { await client.deleteExternalSquad(uuid); return toolResult({ success: true, message: `Squad ${uuid} deleted` }); } catch (e) { return toolError(e); }
     });
 
     // У внешних сквадов поштучных действий в 3.x нет — только над всем парком.
-    server.tool('external_squads_add_all_users', 'DANGER: add EVERY user of the panel to an external squad', {
+    server.registerTool('external_squads_add_all_users', { description: 'DANGER: add EVERY user of the panel to an external squad', inputSchema: z.object({
         squadUuid: z.string().uuid().describe('Squad UUID'),
-    }, async ({ squadUuid }) => {
+    }) }, async ({ squadUuid }) => {
         try { return toolResult(await client.addAllUsersToExternalSquad(squadUuid)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_remove_all_users', 'DANGER: remove EVERY user from an external squad', {
+    server.registerTool('external_squads_remove_all_users', { description: 'DANGER: remove EVERY user from an external squad', inputSchema: z.object({
         squadUuid: z.string().uuid().describe('Squad UUID'),
-    }, async ({ squadUuid }) => {
+    }) }, async ({ squadUuid }) => {
         try { return toolResult(await client.removeAllUsersFromExternalSquad(squadUuid)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_reorder', 'Reorder external squads', {
+    server.registerTool('external_squads_reorder', { description: 'Reorder external squads', inputSchema: z.object({
         items: z.array(z.object({
             viewPosition: z.number().describe('Sort position (0-based)'),
             uuid: z.string().uuid().describe('Squad UUID'),
         })).describe('Ordered array of { viewPosition, uuid } objects'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.reorderExternalSquads(params)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('external_squads_set_tags', 'Set tags of one external squad — REPLACES its whole tag set', {
+    server.registerTool('external_squads_set_tags', { description: 'Set tags of one external squad — REPLACES its whole tag set', inputSchema: z.object({
         uuid: z.string().uuid().describe('UUID'),
         tags: tagList.describe('Tags, up to 10: A-Z, 0-9, _ and : only, each up to 36 chars; [] clears'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.setExternalSquadTags(params)); } catch (e) { return toolError(e); }
     });
 }

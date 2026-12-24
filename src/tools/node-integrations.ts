@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RemnawaveClient } from '../client/index.js';
 import { toolResult, toolError } from './helpers.js';
@@ -11,39 +11,39 @@ import { toolResult, toolError } from './helpers.js';
  * (annotate.ts), но только по известным именам ключей.
  */
 export function registerNodeIntegrationTools(server: McpServer, client: RemnawaveClient, readonly: boolean) {
-    server.tool('node_integrations_list', 'List node integrations', {}, async () => {
+    server.registerTool('node_integrations_list', { description: 'List node integrations', inputSchema: z.object({}) }, async () => {
         try { return toolResult(await client.getNodeIntegrations()); } catch (e) { return toolError(e); }
     });
 
-    server.tool('node_integrations_get', 'Get a node integration by UUID', {
+    server.registerTool('node_integrations_get', { description: 'Get a node integration by UUID', inputSchema: z.object({
         uuid: z.string().uuid().describe('Integration UUID'),
-    }, async ({ uuid }) => {
+    }) }, async ({ uuid }) => {
         try { return toolResult(await client.getNodeIntegration(uuid)); } catch (e) { return toolError(e); }
     });
 
     if (readonly) return;
 
-    server.tool('node_integrations_create', 'Create a node integration; attach it to nodes via integrationUuids in nodes_update', {
+    server.registerTool('node_integrations_create', { description: 'Create a node integration; attach it to nodes via integrationUuids in nodes_update', inputSchema: z.object({
         name: z.string().min(2).max(30).describe('Integration name, 2-30 chars'),
         description: z.string().max(255).nullish().describe('Description, up to 255 chars'),
         config: z.record(z.string(), z.unknown()).describe('Integration config object'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.createNodeIntegration(params)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('node_integrations_update', 'Update a node integration. Only the passed fields change', {
+    server.registerTool('node_integrations_update', { description: 'Update a node integration. Only the passed fields change', inputSchema: z.object({
         uuid: z.string().uuid().describe('Integration UUID'),
         name: z.string().min(2).max(30).optional().describe('New name'),
         description: z.string().max(255).nullish().describe('New description, null to clear'),
         config: z.record(z.string(), z.unknown()).optional().describe('New config object — REPLACES the current one'),
         restartNodes: z.boolean().optional().describe('Restart the nodes using this integration so the change applies now'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.updateNodeIntegration(params)); } catch (e) { return toolError(e); }
     });
 
-    server.tool('node_integrations_delete', 'Delete a node integration', {
+    server.registerTool('node_integrations_delete', { description: 'Delete a node integration', inputSchema: z.object({
         uuid: z.string().uuid().describe('Integration UUID'),
-    }, async ({ uuid }) => {
+    }) }, async ({ uuid }) => {
         try { await client.deleteNodeIntegration(uuid); return toolResult({ success: true, message: `Integration ${uuid} deleted` }); } catch (e) { return toolError(e); }
     });
 }

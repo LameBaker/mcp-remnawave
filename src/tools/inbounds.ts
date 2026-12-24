@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RemnawaveClient } from '../client/index.js';
 import { toolResult, toolError, tagList } from './helpers.js';
@@ -45,189 +45,144 @@ export function registerInboundTools(
     client: RemnawaveClient,
     readonly: boolean,
 ) {
-    server.tool(
-        'config_profiles_list',
-        'List all config profiles',
-        {},
-        async () => {
-            try {
-                const result = await client.getConfigProfiles();
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_list', { description: 'List all config profiles', inputSchema: z.object({}) }, async () => {
+        try {
+            const result = await client.getConfigProfiles();
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_get',
-        'Get a config profile by UUID',
-        {
-            uuid: z.string().uuid().describe('Config profile UUID'),
-        },
-        async ({ uuid }) => {
-            try {
-                const result = await client.getConfigProfileByUuid(uuid);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_get', { description: 'Get a config profile by UUID', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Config profile UUID'),
+    }) }, async ({ uuid }) => {
+        try {
+            const result = await client.getConfigProfileByUuid(uuid);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'inbounds_list',
-        'List all inbounds from all config profiles',
-        {},
-        async () => {
-            try {
-                const result = await client.getAllInbounds();
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('inbounds_list', { description: 'List all inbounds from all config profiles', inputSchema: z.object({}) }, async () => {
+        try {
+            const result = await client.getAllInbounds();
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_get_inbounds',
-        'Get inbounds for a specific config profile',
-        {
-            uuid: z.string().uuid().describe('Config profile UUID'),
-        },
-        async ({ uuid }) => {
-            try {
-                const result = await client.getInboundsByProfileUuid(uuid);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_get_inbounds', { description: 'Get inbounds for a specific config profile', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Config profile UUID'),
+    }) }, async ({ uuid }) => {
+        try {
+            const result = await client.getInboundsByProfileUuid(uuid);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_get_computed_config',
-        'Get computed configuration for a config profile',
-        {
-            uuid: z.string().uuid().describe('Config profile UUID'),
-        },
-        async ({ uuid }) => {
-            try {
-                const result = await client.getComputedConfigByProfileUuid(uuid);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_get_computed_config', { description: 'Get computed configuration for a config profile', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Config profile UUID'),
+    }) }, async ({ uuid }) => {
+        try {
+            const result = await client.getComputedConfigByProfileUuid(uuid);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool('config_profiles_tags_list', 'List all tags used by config profiles', {}, async () => {
+    server.registerTool('config_profiles_tags_list', { description: 'List all tags used by config profiles', inputSchema: z.object({}) }, async () => {
         try { return toolResult(await client.getConfigProfileTags()); } catch (e) { return toolError(e); }
     });
 
     if (readonly) return;
 
-    server.tool(
-        'config_profiles_create',
-        'Create a new config profile',
-        {
-            name: z.string().describe('Profile name'),
-            config: z.record(z.string(), z.unknown()).describe('Config profile configuration object'),
-        },
-        async (params) => {
-            try {
-                const result = await client.createConfigProfile(params);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_create', { description: 'Create a new config profile', inputSchema: z.object({
+        name: z.string().describe('Profile name'),
+        config: z.record(z.string(), z.unknown()).describe('Config profile configuration object'),
+    }) }, async (params) => {
+        try {
+            const result = await client.createConfigProfile(params);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_update',
-        'Update a config profile',
-        {
-            uuid: z.string().uuid().describe('Profile UUID'),
-            name: z.string().optional().describe('New name'),
-            // ⚠️ Тело xray-конфига целиком. Панель принимает его как есть и рестартует xray
-            // НА ВСЕХ нодах профиля разом. Для боевого профиля пользоваться
-            // projects/RWXRAY/ops/deploy-config.py: он делает бэкап, сверку и проверку
-            // фактического egress после заливки.
-            config: z
-                .record(z.string(), z.unknown())
-                .optional()
-                .describe(
-                    'Full xray config object — replaces the profile config and restarts every node '
-                    + 'on the profile. ⛔ Do NOT build it from a profile you read through this MCP: '
-                    + 'private keys come back redacted and you would overwrite them with the '
-                    + 'placeholder. Use projects/RWXRAY/ops/deploy-config.py for the config body.',
-                ),
-        },
-        async (params) => {
-            try {
-                // Проверка идёт ДО запроса к панели: отказать дешевле, чем откатывать парк.
-                if (params.config) {
-                    const hit = findRedacted(params.config);
-                    if (hit) {
-                        return toolError(
-                            new Error(
-                                `отказ: в ${hit} лежит «${REDACTED}» — это заглушка вычистки, а не `
-                                + 'настоящее значение. Заливка перезаписала бы секрет заглушкой и '
-                                + 'положила бы Reality на всём парке. Тело конфига правится через '
-                                + 'projects/RWXRAY/ops/deploy-config.py (бэкап, поля локаций из '
-                                + 'живой панели, сверка после заливки).',
-                            ),
-                        );
-                    }
+    server.registerTool('config_profiles_update', { description: 'Update a config profile', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Profile UUID'),
+        name: z.string().optional().describe('New name'),
+        // ⚠️ Тело xray-конфига целиком. Панель принимает его как есть и рестартует xray
+        // НА ВСЕХ нодах профиля разом. Для боевого профиля пользоваться
+        // projects/RWXRAY/ops/deploy-config.py: он делает бэкап, сверку и проверку
+        // фактического egress после заливки.
+        config: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .describe(
+                'Full xray config object — replaces the profile config and restarts every node '
+                + 'on the profile. ⛔ Do NOT build it from a profile you read through this MCP: '
+                + 'private keys come back redacted and you would overwrite them with the '
+                + 'placeholder. Use projects/RWXRAY/ops/deploy-config.py for the config body.',
+            ),
+    }) }, async (params) => {
+        try {
+            // Проверка идёт ДО запроса к панели: отказать дешевле, чем откатывать парк.
+            if (params.config) {
+                const hit = findRedacted(params.config);
+                if (hit) {
+                    return toolError(
+                        new Error(
+                            `отказ: в ${hit} лежит «${REDACTED}» — это заглушка вычистки, а не `
+                            + 'настоящее значение. Заливка перезаписала бы секрет заглушкой и '
+                            + 'положила бы Reality на всём парке. Тело конфига правится через '
+                            + 'projects/RWXRAY/ops/deploy-config.py (бэкап, поля локаций из '
+                            + 'живой панели, сверка после заливки).',
+                        ),
+                    );
                 }
-                const result = await client.updateConfigProfile(params);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
             }
-        },
-    );
+            const result = await client.updateConfigProfile(params);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_delete',
-        'Delete a config profile. A profile still used by a node cannot be deleted; after nodes_delete wait until the node disappears from nodes_list (deletion is asynchronous)',
-        {
-            uuid: z.string().uuid().describe('Profile UUID'),
-        },
-        async ({ uuid }) => {
-            try {
-                await client.deleteConfigProfile(uuid);
-                return toolResult({ success: true, message: `Profile ${uuid} deleted` });
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_delete', { description: 'Delete a config profile. A profile still used by a node cannot be deleted; after nodes_delete wait until the node disappears from nodes_list (deletion is asynchronous)', inputSchema: z.object({
+        uuid: z.string().uuid().describe('Profile UUID'),
+    }) }, async ({ uuid }) => {
+        try {
+            await client.deleteConfigProfile(uuid);
+            return toolResult({ success: true, message: `Profile ${uuid} deleted` });
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool(
-        'config_profiles_reorder',
-        'Reorder config profiles',
-        {
-            items: z.array(z.object({
-                viewPosition: z.number().describe('Sort position (0-based)'),
-                uuid: z.string().uuid().describe('Config profile UUID'),
-            })).describe('Ordered array of { viewPosition, uuid } objects'),
-        },
-        async (params) => {
-            try {
-                const result = await client.reorderConfigProfiles(params);
-                return toolResult(result);
-            } catch (e) {
-                return toolError(e);
-            }
-        },
-    );
+    server.registerTool('config_profiles_reorder', { description: 'Reorder config profiles', inputSchema: z.object({
+        items: z.array(z.object({
+            viewPosition: z.number().describe('Sort position (0-based)'),
+            uuid: z.string().uuid().describe('Config profile UUID'),
+        })).describe('Ordered array of { viewPosition, uuid } objects'),
+    }) }, async (params) => {
+        try {
+            const result = await client.reorderConfigProfiles(params);
+            return toolResult(result);
+        } catch (e) {
+            return toolError(e);
+        }
+    });
 
-    server.tool('config_profiles_set_tags', 'Set tags of one config profile — REPLACES its whole tag set', {
+    server.registerTool('config_profiles_set_tags', { description: 'Set tags of one config profile — REPLACES its whole tag set', inputSchema: z.object({
         uuid: z.string().uuid().describe('UUID'),
         tags: tagList.describe('Tags, up to 10: A-Z, 0-9, _ and : only, each up to 36 chars; [] clears'),
-    }, async (params) => {
+    }) }, async (params) => {
         try { return toolResult(await client.setConfigProfileTags(params)); } catch (e) { return toolError(e); }
     });
 }

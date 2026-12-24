@@ -1,45 +1,36 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 export function registerAllPrompts(server: McpServer) {
-    server.prompt(
-        'create_user_wizard',
-        'Step-by-step guide to create a new VPN user',
-        {
-            username: z.string().describe('Username for the new user'),
-        },
-        async ({ username }) => ({
-            messages: [
-                {
-                    role: 'user' as const,
-                    content: {
-                        type: 'text' as const,
-                        text: `I want to create a new VPN user with username "${username}". Please guide me through the process:
+    server.registerPrompt('create_user_wizard', { description: 'Step-by-step guide to create a new VPN user', argsSchema: z.object({
+        username: z.string().describe('Username for the new user'),
+    }) }, async ({ username }) => ({
+        messages: [
+            {
+                role: 'user' as const,
+                content: {
+                    type: 'text' as const,
+                    text: `I want to create a new VPN user with username "${username}". Please guide me through the process:
 
 1. First, check if the username is already taken using users_get_by_username
 2. Get the list of available config profiles using config_profiles_list
 3. Get the list of available internal squads using squads_list
 4. Create the user with appropriate settings (ask me about traffic limit, expiration date, and which squads to assign)
 5. Confirm the user was created successfully and show the subscription URL`,
-                    },
                 },
-            ],
-        }),
-    );
+            },
+        ],
+    }));
 
-    server.prompt(
-        'node_diagnostics',
-        'Diagnose issues with a specific node',
-        {
-            nodeUuid: z.string().describe('UUID of the node to diagnose'),
-        },
-        async ({ nodeUuid }) => ({
-            messages: [
-                {
-                    role: 'user' as const,
-                    content: {
-                        type: 'text' as const,
-                        text: `Please run diagnostics on node ${nodeUuid}:
+    server.registerPrompt('node_diagnostics', { description: 'Diagnose issues with a specific node', argsSchema: z.object({
+        nodeUuid: z.string().describe('UUID of the node to diagnose'),
+    }) }, async ({ nodeUuid }) => ({
+        messages: [
+            {
+                role: 'user' as const,
+                content: {
+                    type: 'text' as const,
+                    text: `Please run diagnostics on node ${nodeUuid}:
 
 1. Get node details using nodes_get
 2. Check system health using system_health
@@ -47,36 +38,31 @@ export function registerAllPrompts(server: McpServer) {
 4. Check bandwidth stats using system_bandwidth_stats
 5. Summarize the node's status: connection state, xray version, uptime, traffic usage, online users
 6. Flag any issues found (offline, high traffic usage, errors)`,
-                    },
                 },
-            ],
-        }),
-    );
+            },
+        ],
+    }));
 
-    server.prompt(
-        'traffic_report',
-        'Generate a traffic usage report',
-        {
-            startDate: z
-                .string()
-                .optional()
-                .describe('Start date (ISO 8601)'),
-            endDate: z
-                .string()
-                .optional()
-                .describe('End date (ISO 8601)'),
-        },
-        async ({ startDate, endDate }) => {
-            const period = startDate && endDate
-                ? `from ${startDate} to ${endDate}`
-                : 'current';
-            return {
-                messages: [
-                    {
-                        role: 'user' as const,
-                        content: {
-                            type: 'text' as const,
-                            text: `Generate a traffic report for the ${period} period:
+    server.registerPrompt('traffic_report', { description: 'Generate a traffic usage report', argsSchema: z.object({
+        startDate: z
+            .string()
+            .optional()
+            .describe('Start date (ISO 8601)'),
+        endDate: z
+            .string()
+            .optional()
+            .describe('End date (ISO 8601)'),
+    }) }, async ({ startDate, endDate }) => {
+        const period = startDate && endDate
+            ? `from ${startDate} to ${endDate}`
+            : 'current';
+        return {
+            messages: [
+                {
+                    role: 'user' as const,
+                    content: {
+                        type: 'text' as const,
+                        text: `Generate a traffic report for the ${period} period:
 
 1. Get overall system stats using system_stats
 2. Get bandwidth statistics using system_bandwidth_stats
@@ -88,27 +74,22 @@ export function registerAllPrompts(server: McpServer) {
    - Top users by traffic consumption
    - Users who exceeded their traffic limits
    - Users with expired subscriptions`,
-                        },
                     },
-                ],
-            };
-        },
-    );
+                },
+            ],
+        };
+    });
 
-    server.prompt(
-        'user_audit',
-        'Complete audit of a specific user',
-        {
-            // В 3.x у пользователя нет uuid — тулы ниже принимают числовой id.
-            userId: z.string().describe('Numeric user ID to audit'),
-        },
-        async ({ userId }) => ({
-            messages: [
-                {
-                    role: 'user' as const,
-                    content: {
-                        type: 'text' as const,
-                        text: `Perform a complete audit of user ${userId}:
+    server.registerPrompt('user_audit', { description: 'Complete audit of a specific user', argsSchema: z.object({
+        // В 3.x у пользователя нет uuid — тулы ниже принимают числовой id.
+        userId: z.string().describe('Numeric user ID to audit'),
+    }) }, async ({ userId }) => ({
+        messages: [
+            {
+                role: 'user' as const,
+                content: {
+                    type: 'text' as const,
+                    text: `Perform a complete audit of user ${userId}:
 
 1. Get full user details using users_get
 2. Get subscription info using subscriptions_get_by_id
@@ -122,23 +103,18 @@ export function registerAllPrompts(server: McpServer) {
    - Connected devices (HWID)
    - Squad memberships and reachable nodes
    - Any issues or concerns`,
-                    },
                 },
-            ],
-        }),
-    );
+            },
+        ],
+    }));
 
-    server.prompt(
-        'bulk_user_cleanup',
-        'Find and manage expired or inactive users',
-        {},
-        async () => ({
-            messages: [
-                {
-                    role: 'user' as const,
-                    content: {
-                        type: 'text' as const,
-                        text: `Help me clean up users:
+    server.registerPrompt('bulk_user_cleanup', { description: 'Find and manage expired or inactive users', argsSchema: z.object({}) }, async () => ({
+        messages: [
+            {
+                role: 'user' as const,
+                content: {
+                    type: 'text' as const,
+                    text: `Help me clean up users:
 
 1. List all users using users_list with a large page size
 2. Identify:
@@ -149,9 +125,8 @@ export function registerAllPrompts(server: McpServer) {
 3. Present the findings in a clear table
 4. Ask what action to take (disable, delete, extend, reset traffic)
 5. Execute the chosen action after confirmation`,
-                    },
                 },
-            ],
-        }),
-    );
+            },
+        ],
+    }));
 }

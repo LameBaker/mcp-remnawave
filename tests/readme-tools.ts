@@ -75,7 +75,7 @@ const client = new RemnawaveClient({ baseUrl: 'https://panel.test', apiToken: 'x
 
 function collect(register: Register, readonly: boolean) {
     const tools: { name: string; description: string }[] = [];
-    register({ tool: (name: string, description: string) => tools.push({ name, description }) }, client, readonly);
+    register({ registerTool: (name: string, { description }: { description: string }) => tools.push({ name, description }) }, client, readonly);
     return tools;
 }
 

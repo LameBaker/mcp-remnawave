@@ -31,11 +31,8 @@ import { registerAllTools } from '../src/tools/index.js';
 type Handler = (args: any) => Promise<any>;
 const tools: { name: string; shape: Record<string, z.ZodTypeAny>; handler: Handler }[] = [];
 const fakeServer: any = {
-    tool: (name: string, ...rest: unknown[]) => {
-        const handler = rest.at(-1) as Handler;
-        const shape = (rest.find((arg) => arg && typeof arg === 'object' && Object.values(arg).every(
-            (value) => value && typeof value === 'object' && ('_zod' in (value as object) || '_def' in (value as object)),
-        )) ?? {}) as Record<string, z.ZodTypeAny>;
+    registerTool: (name: string, config: { inputSchema?: z.ZodObject<any> }, handler: Handler) => {
+        const shape = (config.inputSchema?.shape ?? {}) as Record<string, z.ZodTypeAny>;
         tools.push({ name, shape, handler });
     },
 };
@@ -201,7 +198,7 @@ registerAllTools(fakeServer, client, false);
 
 // Какие тулы остаются в readonly-режиме: от остальных ждём хотя бы один не-GET запрос.
 const readonlyNames = new Set<string>();
-registerAllTools({ tool: (name: string) => readonlyNames.add(name) } as any, client, true);
+registerAllTools({ registerTool: (name: string) => readonlyNames.add(name) } as any, client, true);
 /** Не-readonly тулы, которые по смыслу только читают (запись идёт в локальный файл). */
 const READS_ONLY_BY_DESIGN = new Set<string>([]);
 

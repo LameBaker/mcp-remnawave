@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { RemnawaveClient } from './client/index.js';
 import { Config } from './config.js';
 import { registerAllTools } from './tools/index.js';
@@ -15,7 +15,7 @@ export function createServer(config: Config): McpServer {
     const client = new RemnawaveClient(config);
 
     // Обёртка проставляет аннотации по имени инструмента и вычищает секреты из ответа —
-    // в одном месте вместо 172 вызовов. Разбор и границы — в src/tools/annotate.ts.
+    // в одном месте вместо сотен вызовов. Разбор и границы — в src/tools/annotate.ts.
     // 🔑 Оборачиваем ОДИН раз и дальше пользуемся только обёрнутым сервером: ресурсы ходили
     // мимо вычистки, и `remnawave://nodes` отдавал приватные ключи Reality. Наружу тоже
     // возвращаем обёрнутый — иначе любая будущая регистрация в обход createServer снова

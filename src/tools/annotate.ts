@@ -1,7 +1,7 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 
 /**
- * Две вещи, которые дешевле сделать в ОДНОМ месте, чем в 172 вызовах регистрации.
+ * Две вещи, которые дешевле сделать в ОДНОМ месте, чем в сотнях вызовов регистрации.
  *
  * 1. АННОТАЦИИ. Без `annotations.readOnlyHint` клиент обязан считать инструмент разрушительным:
  *    в Codex `requires_mcp_tool_approval` берёт `destructive_hint.unwrap_or(true)`, поэтому
@@ -110,17 +110,6 @@ function redactResult(result: unknown): unknown {
     return result;
 }
 
-/** Ключи аннотаций MCP — по ним узнаём аргумент, который вызывающий передал сам. */
-const ANNOTATION_KEYS = new Set([
-    'title', 'readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint',
-]);
-
-function isAnnotations(value: unknown): boolean {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    const keys = Object.keys(value as object);
-    return keys.length > 0 && keys.every((k) => ANNOTATION_KEYS.has(k));
-}
-
 /** Путь к первой строке с заглушкой вычистки во входе инструмента, или null. */
 function findRedacted(value: unknown, path: string): string | null {
     if (typeof value === 'string') return value.includes(REDACTED) ? path : null;
@@ -140,10 +129,11 @@ function findRedacted(value: unknown, path: string): string | null {
  * молча. Раньше отказ стоял в одном `config_profiles_update`; с суффиксной вычисткой (3.4)
  * заглушка доезжает до многих тулов, поэтому отказ — здесь, для всех мутирующих сразу.
  */
-function wrapCallback(name: string, cb: unknown): unknown {
+function wrapCallback(name: string, cb: unknown, hasInput: boolean): unknown {
     if (typeof cb !== 'function') return cb;
     const fn = cb as (...a: unknown[]) => unknown;
-    const guard = !isReadOnly(name);
+    // Без inputSchema SDK v2 первым аргументом даёт не вход, а контекст запроса — обходить его незачем.
+    const guard = hasInput && !isReadOnly(name);
     const run = async (...args: unknown[]) => {
         const hit = guard ? findRedacted(args[0], 'arguments') : null;
         if (hit) {
@@ -166,15 +156,17 @@ function wrapCallback(name: string, cb: unknown): unknown {
  * Обёртка над сервером: каждый обработчик проходит вычистку, читающие инструменты получают
  * аннотацию. Регистрирующий код при этом не меняется ни на строку.
  *
- * 🔑 Обёрнуты ВСЕ четыре способа регистрации, какие есть у McpServer 1.27.1 — `tool`,
- * `registerTool`, `resource`, `registerResource`, — а не только `tool`. Прежняя версия знала
- * один, и `registerAllResources` ходил мимо: ресурс `remnawave://nodes` отдавал приватные ключи
- * Reality в обход вычистки (разбор Codex 13.09.2026). ⚠️ Вне обёртки остаётся правка уже
+ * 🔑 Обёрнуты оба способа регистрации, которые отдают данные панели в SDK v2, — `registerTool`
+ * и `registerResource`; `registerPrompt` панель не читает. Прежняя версия знала один `tool`, и
+ * `registerAllResources` ходил мимо: ресурс `remnawave://nodes` отдавал приватные ключи Reality
+ * в обход вычистки (разбор Codex 13.09.2026). Появится в SDK новый `register*` — упадёт
+ * `tests/protocol.ts`: решить, оборачивать ли его. ⚠️ Вне обёртки остаётся правка уже
  * зарегистрированного инструмента через `RegisteredTool.update({ callback })` — так у нас никто
  * не делает, и если понадобится, вычистку придётся навесить на новый обработчик руками.
  */
+export const WRAPPED = new Set(['registerTool', 'registerResource']);
+
 export function withAnnotations(server: McpServer): McpServer {
-    const WRAPPED = new Set(['tool', 'registerTool', 'resource', 'registerResource']);
     return new Proxy(server, {
         get(target, prop, receiver) {
             const value = Reflect.get(target, prop, receiver);
@@ -185,24 +177,20 @@ export function withAnnotations(server: McpServer): McpServer {
                 return typeof value === 'function' ? value.bind(target) : value;
             }
             const original = value as (...a: unknown[]) => unknown;
-            const annotate = prop === 'tool' || prop === 'registerTool';
             return (name: string, ...rest: unknown[]) => {
                 const args = [...rest];
-                args[args.length - 1] = wrapCallback(name, args[args.length - 1]);
-
-                if (annotate && isReadOnly(name)) {
-                    const hint = { readOnlyHint: true };
-                    const config = args[0] as Record<string, unknown> | undefined;
-                    if (prop === 'registerTool' && config && typeof config === 'object') {
-                        // registerTool(name, config, cb) — аннотации живут полем конфига.
-                        config.annotations = { ...(config.annotations as object ?? {}), ...hint };
-                    } else if (args.length > 1 && isAnnotations(args[args.length - 2])) {
-                        // Вызывающий передал свои аннотации — ДОПОЛНЯЕМ их, а не добавляем
-                        // второй объект: два подряд SDK разобрал бы как аннотации и колбэк.
-                        args[args.length - 2] = { ...(args[args.length - 2] as object), ...hint };
-                    } else {
-                        args.splice(args.length - 1, 0, hint);
+                const last = args.length - 1;
+                if (prop === 'registerTool') {
+                    // registerTool(name, config, cb)
+                    const config = args[0] as { inputSchema?: unknown; annotations?: object };
+                    args[last] = wrapCallback(name, args[last], config.inputSchema !== undefined);
+                    if (isReadOnly(name)) {
+                        // Свои аннотации вызывающего дополняем, а не затираем.
+                        args[0] = { ...config, annotations: { ...config.annotations, readOnlyHint: true } };
                     }
+                } else {
+                    // registerResource(name, uri | template, metadata, cb): первый аргумент — URI, не вход.
+                    args[last] = wrapCallback(name, args[last], false);
                 }
                 return original.apply(target, [name, ...args]);
             };

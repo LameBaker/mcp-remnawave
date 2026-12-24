@@ -410,7 +410,7 @@ const helpersSource = readFileSync(join(TOOLS_DIR, 'helpers.ts'), 'utf8');
 for (const file of readdirSync(TOOLS_DIR).filter((name) => name.endsWith('.ts'))) {
     const text = readFileSync(join(TOOLS_DIR, file), 'utf8');
 
-    for (const match of text.matchAll(/server\.tool(?:<[^>]*>)?\(/g)) {
+    for (const match of text.matchAll(/server\.registerTool(?:<[^>]*>)?\(/g)) {
         const openParen = match.index! + match[0].length - 1;
         const args = readArgs(text, openParen);
         if (args === null) continue;
@@ -426,10 +426,14 @@ for (const file of readdirSync(TOOLS_DIR).filter((name) => name.endsWith('.ts'))
         const handlerPart = parts.find((part) => part.includes('client.'));
         if (!handlerPart) continue;
 
-        const literalSchema = parts.find((part) => part.startsWith('{'));
-        const referencedSchema = parts
-            .slice(1)
-            .find((part) => /^[A-Za-z_]\w*$/.test(part) && part !== 'client');
+        // registerTool(name, { description, inputSchema: z.object(…) }, handler)
+        const config = parts[1] ?? '';
+        const inputSchema = config.match(/\binputSchema:\s*z\.object\(/);
+        const schemaArg = inputSchema
+            ? readArgs(config, inputSchema.index! + inputSchema[0].length - 1)?.trim()
+            : undefined;
+        const literalSchema = schemaArg?.startsWith('{') ? schemaArg : undefined;
+        const referencedSchema = schemaArg && /^[A-Za-z_]\w*$/.test(schemaArg) ? schemaArg : undefined;
         const schemaPart =
             literalSchema ??
             (referencedSchema
@@ -539,6 +543,13 @@ for (const file of readdirSync(TOOLS_DIR).filter((name) => name.endsWith('.ts'))
             gaps.push({ tool: nameLiteral[1], command: command.name, missing, file });
         }
     }
+}
+
+// Разбор идёт по тексту: сменился вид регистрации — и он молча не находит ни одного тула, а отчёт
+// «все поля покрыты» выглядит успехом (так и вышло при переходе на SDK v2).
+if (toolsChecked === 0 || queryToolsChecked === 0) {
+    console.error('✗ не разобран ни один тул: проверка не понимает, как они зарегистрированы');
+    process.exit(1);
 }
 
 if (uncovered.length) {

@@ -20,7 +20,7 @@
  * и контракт может отвергнуть его по длине или формату. Такие расхождения — повод сузить схему
  * тула, а не шум: модель тоже не знает формата, пока схема ей его не скажет.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -29,6 +29,9 @@ import { RemnawaveClient } from '../src/client/index.js';
 import { registerAllTools } from '../src/tools/index.js';
 
 type Handler = (args: any) => Promise<any>;
+// Свой каталог на запуск: имя в общем /tmp занимал файл другого пользователя, и проверка падала на EACCES.
+const TMP = mkdtempSync(join(tmpdir(), 'mcp-request-validation-'));
+process.on('exit', () => rmSync(TMP, { recursive: true, force: true }));
 const tools: { name: string; shape: Record<string, z.ZodTypeAny>; handler: Handler }[] = [];
 const fakeServer: any = {
     registerTool: (name: string, config: { inputSchema?: z.ZodObject<any> }, handler: Handler) => {
@@ -88,7 +91,7 @@ function sampleString(schema: any, key: string): string {
         if (fit) return fit;
     }
     // Тулы с выгрузкой в файл (saveToPath, saveImageToPath) записали бы образец в cwd.
-    if (/Path$/.test(key)) return join(tmpdir(), `mcp-request-validation-${key}`);
+    if (/Path$/.test(key)) return join(TMP, key);
     if (/tag/i.test(key)) return 'SAMPLE_TAG';
     if (/email/i.test(key)) return 'user@example.com';
     if (/(telegram|user)Id$/i.test(key)) return '118';
@@ -203,7 +206,7 @@ registerAllTools({ registerTool: (name: string) => readonlyNames.add(name) } as 
 const READS_ONLY_BY_DESIGN = new Set<string>([]);
 
 // subscription_templates_update_from_file читает тело шаблона из файла — кладём настоящий.
-writeFileSync(join(tmpdir(), 'mcp-request-validation-filePath'), '{"outbounds": []}\n');
+writeFileSync(join(TMP, 'filePath'), '{"outbounds": []}\n');
 
 // query приходит строками: объекты и массивы — JSON'ом, числа — текстом. Возвращаем типы,
 // иначе схема с z.number() отвергла бы корректный запрос.

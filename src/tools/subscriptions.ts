@@ -20,7 +20,7 @@ export function registerSubscriptionTools(
     });
 
     server.registerTool('subscriptions_get_by_id', { description: 'Get subscription details by numeric user ID', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x replaced by-uuid with by-id)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x replaced by-uuid with by-id)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.getSubscriptionByUserId(userId);
@@ -31,7 +31,7 @@ export function registerSubscriptionTools(
     });
 
     server.registerTool('subscriptions_get_by_username', { description: 'Get subscription details by username', inputSchema: z.object({
-        username: z.string().describe('Username'),
+        username: z.string().regex(/^[^/\\?#%]+$/).describe('Username'),
     }) }, async ({ username }) => {
         try {
             const result =
@@ -91,7 +91,7 @@ export function registerSubscriptionTools(
         try { return toolResult(await client.getSubscriptionSubpageConfig(shortUuid, requestHeaders ?? {})); } catch (e) { return toolError(e); }
     });
 
-    server.registerTool('subscriptions_get_connection_keys', { description: 'Get connection keys for a subscription', inputSchema: z.object({ userId: z.string().describe('Numeric user ID') }) }, async ({ userId }) => {
+    server.registerTool('subscriptions_get_connection_keys', { description: 'Get connection keys for a subscription', inputSchema: z.object({ userId: z.string().regex(/^\d+$/).describe('Numeric user ID') }) }, async ({ userId }) => {
         try { return toolResult(await client.getConnectionKeysByUserId(userId)); } catch (e) { return toolError(e); }
     });
 

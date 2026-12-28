@@ -9,7 +9,7 @@ export function registerHwidTools(
     readonly: boolean,
 ) {
     server.registerTool('hwid_devices_list', { description: 'List HWID devices for a specific user', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.getUserHwidDevices(userId);

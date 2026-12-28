@@ -65,8 +65,8 @@ function isReadOnly(name: string): boolean {
 
 const REDACTED = '«вычищено сервером MCP»';
 
-/** `socks5://user:pass@host:port` — пароль внутри URL ключом не назовёшь (`proxyUrl` нод). */
-const URL_CREDENTIALS = /^([a-z][a-z0-9+.-]*:\/\/[^:@/\s]+:)[^@/\s]+@/i;
+/** `socks5://user:pass@host:port` — пароль внутри URL ключом не назовёшь (`proxyUrl` нод). Бывает и `socks5://TOKEN@host`. */
+const URL_CREDENTIALS = /^([a-z][a-z0-9+.-]*:\/\/(?:[^:@/\s]+:(?=[^@/\s]))?)[^@/\s]+@/i;
 
 function redact(value: unknown): unknown {
     if (typeof value === 'string' && URL_CREDENTIALS.test(value)) {

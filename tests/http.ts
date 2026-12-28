@@ -23,14 +23,23 @@ const listen = async (server: Server) => {
 const data = {
     uuid: '00000000-0000-4000-8000-000000000001', name: 'ru1',
     privateKey: SECRET, vlessUuid: SECRET, trojanPassword: SECRET,
+    rawInbound: `{"settings":{"decryption":"${SECRET}"}}`, mapper: { xrayJson: [{ op: 'set', to: 'x', value: SECRET }] },
+    finalMask: { any: SECRET }, muxParams: SECRET, sockoptParams: SECRET, xhttpExtraParams: SECRET,
     subscriptionUrl: `https://sub.example/${SECRET}`, shortUuid: SECRET, links: [SECRET], ssConfLinks: { a: SECRET },
 };
 /** Панель принимает эти выборки телом POST: данных они не меняют. */
 const READS_BY_POST = new Set(['POST /api/bandwidth-stats/nodes/usage', 'POST /api/bandwidth-stats/nodes/users']);
 const writes = new Set<string>();
+const paths: string[] = [];
+let failure: unknown;
 const panel = createHttp((req, res) => {
+    paths.push(req.url ?? '');
     if (req.method !== 'GET') writes.add(`${req.method} ${req.url?.split('?')[0]}`);
     req.resume();
+    if (failure) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify(failure));
+    }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ response: { ...data, nested: [{ deep: data }] } }));
 });
@@ -50,6 +59,8 @@ const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/js
 const big = await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: 'x'.repeat(1024 * 1024 + 1) })
     .then((r) => r.status, () => 413);
 check('тело больше 1 МиБ — отказ', big === 413, String(big));
+
+check('пакет JSON-RPC — 400', (await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: `${' '.repeat(2000)}[{}]` })).status === 400);
 
 function sample(schema: any): any {
     if (schema.const !== undefined) return schema.const;
@@ -93,6 +104,27 @@ for (const [label, mode] of [['2025', 'legacy'], ['2026', { pin: '2026-07-28' }]
     const denied = await client.callTool({ name: 'users_delete', arguments: { uuid: data.uuid } })
         .then((r) => r.isError === true, () => true);
     check(`${label}: users_delete недоступен`, denied);
+    // Аргумент не должен уводить запрос на другой путь панели.
+    const before = paths.length;
+    const escapes = ['../../keygen', '..', '.\t./.\t./keygen', '%2e%2e/%2e%2e/keygen', '..\\..\\keygen', 'a/../../../keygen', 'a?b', 'a#b'];
+    let blocked = 0;
+    for (const value of escapes) {
+        for (const [name, args] of [['users_get_by_username', { username: value }], ['users_get', { userId: value }],
+            ['hwid_devices_list', { userId: value }]] as const) {
+            blocked += await client.callTool({ name, arguments: args }).then((r) => (r.isError ? 1 : 0), () => 1);
+        }
+    }
+    check(`${label}: подстановка в путь отклонена до сети`, blocked === escapes.length * 3 && paths.length === before,
+        paths.slice(before).join(', '));
+    for (const body of [{ detail: SECRET }, { message: `see https://sub.example/${SECRET}` }]) {
+        failure = body;
+        const text = JSON.stringify(await client.callTool({ name: 'nodes_list', arguments: {} }));
+        check(`${label}: текст ошибки панели без её тела и адресов`, !text.includes(SECRET) && text.includes('Remnawave API error'), text);
+    }
+    failure = { message: 'Validation failed', errors: [{ path: ['tz'], message: 'must match /^[A-Z]+$/' }, { path: ['size'], message: 'Too big' }] };
+    const detail = JSON.stringify(await client.callTool({ name: 'nodes_list', arguments: {} }));
+    check(`${label}: разбор ошибок валидации не обрезан`, detail.includes('Too big'), detail);
+    failure = undefined;
     await client.close();
 }
 check('к панели уходили только GET и известные чтения через POST', [...writes].every((w) => READS_BY_POST.has(w)), [...writes].join(', '));

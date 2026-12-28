@@ -579,5 +579,10 @@ check('пароль внутри proxyUrl вычищен, адрес остал�
     !JSON.stringify(withProxy).includes('ПАРОЛЬ-ПРОКСИ') && JSON.stringify(withProxy).includes('10.0.0.1:1080'),
     String(withProxy?.content?.[0]?.text).slice(0, 120));
 
+nextResponse = { response: [{ uuid: 'n1', name: 'ru1', proxyUrl: 'socks5://ТОКЕН-ПРОКСИ@10.0.0.1:1080' }] };
+const withToken = JSON.stringify(await annHandlers.get('nodes_list')!({}));
+check('токен вместо имени в proxyUrl вычищен, адрес остался',
+    !withToken.includes('ТОКЕН-ПРОКСИ') && withToken.includes('10.0.0.1:1080'), withToken.slice(0, 120));
+
 console.log(failed === 0 ? '\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' : `\nПРОВАЛОВ: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

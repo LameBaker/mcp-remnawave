@@ -50,7 +50,7 @@ export function registerBandwidthStatsTools(
     });
 
     server.registerTool('bandwidth_user_usage', { description: 'Bandwidth of one user over a period, split by node', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
         ...period,
         topNodesLimit: z.number().optional().describe('How many top nodes to return'),
     }) }, async ({ userId, ...params }) => {
@@ -85,7 +85,7 @@ export function registerBandwidthStatsTools(
 
     server.registerTool('bandwidth_squad_user_usage', { description: 'Bandwidth of one user inside one internal squad over a period', inputSchema: z.object({
         squadUuid: z.string().uuid().describe('Internal squad UUID'),
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
         ...period,
     }) }, async ({ squadUuid, userId, ...params }) => {
         try {

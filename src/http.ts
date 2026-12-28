@@ -41,6 +41,9 @@ export function createHttpServer(config: Config, token: string): Server {
                 if (size > MAX_BODY) return reply(413, 'payload too large');
                 chunks.push(chunk);
             }
+            const body = Buffer.concat(chunks);
+            // Пакеты JSON-RPC убраны из протокола в 2025-06-18; отмена внутри пакета подвешивает ответ SDK.
+            if (/^\s*\[/.test(body.toString())) return reply(400, 'batches are not supported');
             const headers = new Headers();
             for (const [key, value] of Object.entries(req.headers)) {
                 // Токен гейтвея дальше этой проверки не нужен.
@@ -50,7 +53,7 @@ export function createHttpServer(config: Config, token: string): Server {
             const response = await handler.fetch(new Request('http://localhost/mcp', {
                 method: req.method,
                 headers,
-                body: hasBody ? Buffer.concat(chunks) : undefined,
+                body: hasBody ? body : undefined,
                 signal: abort.signal,
             }));
             res.writeHead(response.status, Object.fromEntries(response.headers));

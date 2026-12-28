@@ -11,7 +11,7 @@ export function registerMetadataTools(server: McpServer, client: RemnawaveClient
     });
 
     server.registerTool('metadata_user_get', { description: 'Get metadata for a specific user', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try { return toolResult(await client.getUserMetadata(userId)); } catch (e) { return toolError(e); }
     });
@@ -28,7 +28,7 @@ export function registerMetadataTools(server: McpServer, client: RemnawaveClient
     });
 
     server.registerTool('metadata_user_upsert', { description: 'Create or update metadata for a user', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
         metadata: z.record(z.string(), z.unknown()).describe('Metadata key-value pairs'),
     }) }, async ({ userId, metadata }) => {
         try { return toolResult(await client.upsertUserMetadata(userId, { metadata })); } catch (e) { return toolError(e); }

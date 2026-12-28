@@ -3,6 +3,18 @@ import { request as httpsRequest } from 'node:https';
 import { REST_API } from '@remnawave/backend-contract';
 import { Config } from '../config.js';
 
+/**
+ * Аргументы инструментов попадают в путь подстановкой, а `fetch` сворачивает `..` до отправки:
+ * `users_get_by_username` с именем `../../keygen` ушёл бы на `/api/keygen`. Поэтому путь, который разбор
+ * URL может изменить, отклоняется до сети — здесь, а не в схемах, чтобы новый инструмент был закрыт сам.
+ */
+function assertPlainPath(path: string): void {
+    const [pathname] = path.split('?');
+    if (/[\\#\x00-\x20]|%(2e|2f|5c)/i.test(pathname) || pathname.split('/').some((s) => s === '.' || s === '..')) {
+        throw new Error('Invalid characters in a path argument');
+    }
+}
+
 export class RemnawaveClient {
     private baseUrl: string;
     private headers: Record<string, string>;
@@ -29,6 +41,7 @@ export class RemnawaveClient {
         path: string,
         body?: unknown,
     ): Promise<T> {
+        assertPlainPath(path);
         const url = `${this.baseUrl}${path}`;
         const payload = body === undefined ? undefined : JSON.stringify(body);
         const res = method === 'GET' && payload !== undefined

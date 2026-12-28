@@ -34,11 +34,23 @@ export const REMOTE_TOOLS = new Set([
 /** По этим полям подключаются к VPN от имени человека: `shortUuid` — это хвост адреса подписки. */
 const ACCESS_KEYS = /^(subscriptionUrl|shortUuid|links|ssConfLinks)$/i;
 
+/**
+ * Куски конфигурации Xray произвольного вида. Вычистка по именам полей на них не рассчитана: ключ лежит
+ * в `decryption` или в значении правила `mapper`, а весь инбаунд бывает строкой.
+ */
+const RAW_CONFIG = /^(rawInbound|mapper|xhttpExtraParams|muxParams|sockoptParams|finalMask)$/i;
+
+/** Текст ошибки панели — чужой: тело ответа и адреса из него наружу не идут. */
+const cleanError = (text: string) => text
+    .replace(/[{[]\s*[{["][\s\S]*$/, '…')
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>')
+    .slice(0, 500);
+
 function dropAccess(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(dropAccess);
     if (value && typeof value === 'object') {
         return Object.fromEntries(Object.entries(value)
-            .filter(([key]) => !ACCESS_KEYS.test(key))
+            .filter(([key]) => !ACCESS_KEYS.test(key) && !RAW_CONFIG.test(key))
             .map(([key, v]) => [key, dropAccess(v)]));
     }
     return value;
@@ -53,7 +65,8 @@ function clean(result: ToolResult): ToolResult {
         try {
             parsed = JSON.parse(part.text);
         } catch {
-            continue; // не JSON — текст ошибки
+            part.text = cleanError(part.text); // не JSON — текст ошибки
+            continue;
         }
         part.text = JSON.stringify(dropAccess(parsed), null, 2);
     }
@@ -76,7 +89,7 @@ function restrict(server: McpServer): McpServer {
 }
 
 export function createRemoteServer(config: Config): McpServer {
-    const server = new McpServer({ name: 'remnawave-mcp', version: '1.4.0' });
+    const server = new McpServer({ name: 'remnawave-mcp', version: '1.4.1' });
     registerAllTools(restrict(withAnnotations(server)), new RemnawaveClient(config), true);
     return server;
 }

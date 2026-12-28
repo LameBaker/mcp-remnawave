@@ -14,7 +14,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_get', { description: 'Get a specific Remnawave user by their numeric ID', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.getUserById(userId);
@@ -25,7 +25,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_get_by_username', { description: 'Get a Remnawave user by their username', inputSchema: z.object({
-        username: z.string().describe('Username'),
+        username: z.string().regex(/^[^/\\?#%]+$/).describe('Username'),
     }) }, async ({ username }) => {
         try {
             const result = await client.getUserByUsername(username);
@@ -36,7 +36,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_subscription_request_history', { description: 'Subscription request history of one user: which client fetched the config, when, from which IP', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.getUserSubscriptionRequestHistory(userId);
@@ -47,7 +47,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_accessible_nodes', { description: 'Which nodes this user can actually reach, broken down by squad and inbound — answers "why is this location missing for him" without walking squads by hand', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.getUserAccessibleNodes(userId);
@@ -213,7 +213,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_delete', { description: 'Permanently delete a Remnawave user', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID to delete (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID to delete (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             await client.deleteUser(userId);
@@ -224,7 +224,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_enable', { description: 'Enable a disabled Remnawave user (restore VPN access)', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.enableUser(userId);
@@ -235,7 +235,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_disable', { description: 'Disable a Remnawave user (block VPN access)', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.disableUser(userId);
@@ -246,7 +246,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_revoke_subscription', { description: 'Revoke subscription for a Remnawave user (generates new subscription link)', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.revokeUserSubscription(userId);
@@ -257,7 +257,7 @@ export function registerUserTools(server: McpServer, client: RemnawaveClient, re
     });
 
     server.registerTool('users_reset_traffic', { description: 'Reset traffic counter for a Remnawave user', inputSchema: z.object({
-        userId: z.string().describe('Numeric user ID (API 3.x has no user uuid)'),
+        userId: z.string().regex(/^\d+$/).describe('Numeric user ID (API 3.x has no user uuid)'),
     }) }, async ({ userId }) => {
         try {
             const result = await client.resetUserTraffic(userId);

@@ -1,6 +1,6 @@
 {
   "name": "remnawave-mcp",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "MCP server for Remnawave proxy management panel",
   "type": "module",
   "bin": {
@@ -11,13 +11,15 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "start": "node dist/index.js",
+    "start:http": "node dist/index-http.js",
     "typecheck": "tsc --noEmit",
     "test": "esbuild tests/regression.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/regression.mjs --external:@modelcontextprotocol/server --log-level=error && node node_modules/.cache/regression.mjs",
     "check:bodies": "npm run check:contract",
     "check:contract": "esbuild tests/contract-coverage.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/contract-coverage.mjs --log-level=error && node node_modules/.cache/contract-coverage.mjs",
     "check:requests": "esbuild tests/request-validation.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/request-validation.mjs --log-level=error && node node_modules/.cache/request-validation.mjs",
     "check:protocol": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/server.mjs --log-level=error && esbuild tests/protocol.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/protocol.mjs --log-level=error && node node_modules/.cache/protocol.mjs",
-    "check": "npm run typecheck && npm test && npm run check:protocol && npm run check:contract && npm run check:requests && npm run docs:tools -- --check",
+    "check:http": "esbuild tests/http.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/http.mjs --log-level=error && node node_modules/.cache/http.mjs",
+    "check": "npm run typecheck && npm test && npm run check:protocol && npm run check:http && npm run check:contract && npm run check:requests && npm run docs:tools -- --check",
     "docs:tools": "esbuild tests/readme-tools.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/readme-tools.mjs --external:@modelcontextprotocol/server --log-level=error && node node_modules/.cache/readme-tools.mjs"
   },
   "keywords": [

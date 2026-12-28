@@ -150,6 +150,10 @@ docker compose up -d
 
 Environment variables are passed via `.env` file or `docker-compose.yml`.
 
+### HTTP Mode (behind an MCP gateway)
+
+`npm run start:http` serves Streamable HTTP on `:3100/mcp` (`PORT` overrides the port), with `/healthz` for probes. It exposes only the read tools listed in `src/remote.ts` — no writes, no resources, no connection keys or subscription links, whatever `REMNAWAVE_READONLY` says. Every request must carry `Authorization: Bearer <MCP_HTTP_TOKEN>` (at least 32 characters). Users are not authenticated here: keep the port private and put a gateway in front. Image: `docker build -f Dockerfile.http .`.
+
 ### Available Tools
 
 <!-- generated:tools-en -->
@@ -691,6 +695,10 @@ docker compose up -d
 ```
 
 Переменные окружения передаются через `.env` файл или `docker-compose.yml`.
+
+### HTTP-режим (за MCP-гейтвеем)
+
+`npm run start:http` отдаёт Streamable HTTP на `:3100/mcp` (порт меняет `PORT`), проверка живости — `/healthz`. Наружу выходят только читающие инструменты из `src/remote.ts`: без записи, без ресурсов, без ключей подключения и ссылок подписки, независимо от `REMNAWAVE_READONLY`. Каждый запрос несёт `Authorization: Bearer <MCP_HTTP_TOKEN>` (не короче 32 символов). Пользователей сервер не проверяет: порт держать закрытым, впереди ставить гейтвей. Образ: `docker build -f Dockerfile.http .`.
 
 ### Доступные инструменты
 

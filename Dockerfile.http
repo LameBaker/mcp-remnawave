@@ -1,0 +1,17 @@
+# HTTP entry point for running behind an MCP gateway: read-only, see src/remote.ts.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3100
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 3100
+CMD ["node", "dist/index-http.js"]

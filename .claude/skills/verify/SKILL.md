@@ -8,12 +8,12 @@ description: "mcp-remnawave: проверить правку форка — ти
 Через этот сервер управляют живой панелью VPN, поэтому к ней отсюда не подключаться: всё ниже работает без неё и без токена.
 
 1. Нет `node_modules` — `npm ci`. В песочнице прокси может ответить 407: тогда вне её, `npm ci --ignore-scripts`.
-2. Семь независимых проверок, параллельно:
+2. Восемь независимых проверок, параллельно:
 
 ```bash
 bash <<'EOF'
 d=$(mktemp -d "${TMPDIR:-/tmp}/verify.XXXXXX") || exit 1   # голый mktemp -d в песочнице macOS падает
-for c in typecheck test check:protocol check:contract check:requests docs:tools build; do
+for c in typecheck test check:protocol check:http check:contract check:requests docs:tools build; do
   a=; [ $c = docs:tools ] && a="-- --check"
   (npm run $c $a >"$d/$c" 2>&1; echo "код $?" >>"$d/$c") &
 done; wait
@@ -21,12 +21,14 @@ tail -n 4 "$d"/*; echo "логи целиком: $d"
 EOF
 ```
 
-Ждём `код 0` у всех семи. Первые шесть — то же, что `npm run check`.
+Ждём `код 0` у всех восьми. Первые семь — то же, что `npm run check`.
 
 - `check:contract` падает только на обязательных полях, необязательные пробелы печатает и выходит с кодом 0. Обновил
   `@remnawave/backend-contract` — прочитать его вывод целиком. Упал — чинить схему инструмента, а не проверку.
 - `check:protocol` — настоящий сервер и клиент по протоколам 2025 и 2026-07-28 против поддельной панели: секретов нет в ответах
   всех инструментов и ресурсов. Обновил `@modelcontextprotocol/server` — смотреть сюда первым делом.
+- `check:http` — HTTP-вход: токен, состав `REMOTE_TOOLS`, нет секретов и ссылок подписки. Новый инструмент наружу
+  выходит только через этот список.
 - `docs:tools` упал — README отстал от инструментов: `npm run docs:tools` перепишет блоки `generated`, дифф просмотреть.
 - Правил вычистку секретов (`src/tools/annotate.ts`) — в `tests/regression.ts` нужен случай на новое поле.
 
